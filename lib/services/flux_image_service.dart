@@ -136,6 +136,11 @@ class FluxImageService {
       return diskCached;
     }
 
+    if (!ApiConfig.enableModalFlux) {
+      debugPrint('⏸️ [FLUX.1-schnell] Modal disconnected (ApiConfig.enableModalFlux = false) — skipping remote generation.');
+      return null;
+    }
+
     if (_inFlightWarmup != null) {
       try {
         await _inFlightWarmup!.timeout(const Duration(seconds: 35));
@@ -201,6 +206,9 @@ class FluxImageService {
   /// Check health / wake up the serverless Modal FLUX.1-schnell GPU container.
   /// Coalesces concurrent callers so startup/story creation only runs one warmup request.
   Future<bool> checkFluxHealth() async {
+    if (!ApiConfig.enableModalFlux) {
+      return false;
+    }
     final lastWarm = _lastWarmAt;
     if (lastWarm != null &&
         DateTime.now().difference(lastWarm) < const Duration(minutes: 2)) {

@@ -27,6 +27,6 @@ foreach ($target in @("k8s", "terraform", "ansible", "monitoring", "services", "
     Write-Host "`n--- fs secret: $target ---" -ForegroundColor Yellow
     docker run --rm `
         -v "${ProjectDir}:/workspace" `
-        -v "trivy_cache:/root/.cache/" `
+        -v "cache:/root/.cache/" `
         aquasec/trivy:latest fs --scanners secret "/workspace/$target"
 }

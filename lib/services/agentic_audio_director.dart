@@ -133,16 +133,30 @@ class AgenticAudioDirectorService {
         );
         // Determine gender (male vs female)
         final gender = AzureTtsService.getCharacterGender(storyTitle, speakerName, contextText: text);
-        // Assign / retrieve exclusive gender-matched voice
-        final charVoice = AzureTtsService.getCharacterVoice(storyTitle, speakerName, contextText: text);
+        // Determine character voice category (angry -> deep, else child-first by default)
+        final category = AzureTtsService.getCharacterCategory(
+          storyTitle,
+          speakerName,
+          traitText: attributionWindow,
+          contextText: text,
+        );
+        // Assign / retrieve exclusive gender- & category-matched voice
+        final charVoice = AzureTtsService.getCharacterVoice(
+          storyTitle,
+          speakerName,
+          contextText: text,
+          explicitCategory: category,
+          traitText: attributionWindow,
+        );
 
-        characterCastTable[speakerName] = '$charVoice (${gender == 'female' ? 'Female Neural' : 'Male Neural'})';
+        characterCastTable[speakerName] = '$charVoice (${gender == 'female' ? 'Female' : 'Male'} · $category)';
 
         segments.add({
           'type': 'dialogue',
           'speaker': speakerName,
           'voice': charVoice,
           'gender': gender,
+          'category': category,
           'text': cleanQuoteText,
           'attribution': attributionWindow,
         });
@@ -214,12 +228,18 @@ class AgenticAudioDirectorService {
         });
         debugPrint('   → [Narrator] Consistent storytelling style (${narratorTuning['mood']})');
       } else {
-        // ── CHARACTER DIALOGUE: Full theatrical emotional acting ───────
+        // ── CHARACTER DIALOGUE: Child-friendly slow pace + category vocal depth ──
         final attributionCue = seg['attribution'] ?? '';
+        final category = seg['category'] ?? AzureTtsService.categoryChild;
+        final gender = seg['gender'] ?? 'male';
+        final voice = seg['voice'] ?? '';
         final emotion = _detectTheatricalEmotion(
           dialogueText: rawText,
           attributionCue: attributionCue,
           sceneAtmosphere: overallAtmosphere,
+          characterCategory: category,
+          gender: gender,
+          voiceName: voice,
         );
 
         enriched.add({
@@ -254,149 +274,239 @@ class AgenticAudioDirectorService {
     return 'neutral';
   }
 
-  /// Tunes narrator prosody to complement the scene atmosphere
+  /// Tunes narrator prosody to complement the scene atmosphere without rushing children
   static Map<String, String> _tuneNarratorForAtmosphere(String atmosphere) {
     switch (atmosphere) {
       case 'somber':
-        return {'rate': '-4%', 'pitch': '-2%', 'volume': '88%', 'mood': 'somber gravity'};
+        return {'rate': '-8%', 'pitch': '-2%', 'volume': '88%', 'mood': 'somber gravity'};
       case 'suspenseful':
-        return {'rate': '-6%', 'pitch': '-1%', 'volume': '88%', 'mood': 'suspenseful buildup'};
+        return {'rate': '-9%', 'pitch': '-1%', 'volume': '88%', 'mood': 'suspenseful buildup'};
       case 'intense':
-        return {'rate': '+5%', 'pitch': '+2%', 'volume': '94%', 'mood': 'urgent momentum'};
+        return {'rate': '-4%', 'pitch': '+1%', 'volume': '92%', 'mood': 'urgent momentum'};
       case 'joyful':
-        return {'rate': '+3%', 'pitch': '+2%', 'volume': '92%', 'mood': 'warm celebration'};
+        return {'rate': '-5%', 'pitch': '+2%', 'volume': '92%', 'mood': 'warm celebration'};
       default:
-        return {'rate': '+0%', 'pitch': '+1%', 'volume': '90%', 'mood': 'warm classic bedtime'};
+        return {'rate': '-6%', 'pitch': '+1%', 'volume': '90%', 'mood': 'warm classic bedtime'};
     }
+  }
+
+  /// Parses an SSML percentage string like '-10%' or '+4%' into an integer.
+  static int _parsePercent(String value) {
+    return int.tryParse(value.replaceAll('%', '').trim()) ?? 0;
+  }
+
+  /// Formats an integer percentage into a signed SSML value like '-12%' or '+4%'.
+  static String _formatSignedPercent(int value) {
+    return value >= 0 ? '+$value%' : '$value%';
+  }
+
+  /// Applies character-category vocal depth & guarantees slow, child-friendly dialogue pacing
+  /// so children always have time to process and understand each line.
+  static Map<String, String> _applyCategoryAndChildPacing({
+    required Map<String, String> emotion,
+    required String characterCategory,
+    required String gender,
+    required String voiceName,
+  }) {
+    final int baseRate = _parsePercent(emotion['rate'] ?? '-10%');
+    final int basePitch = _parsePercent(emotion['pitch'] ?? '+0%');
+    final bool isNativeChildVoice =
+        voiceName == 'en-US-AnaNeural' || voiceName == 'en-GB-MaisieNeural';
+
+    int pitchDelta = 0;
+    int rateOffset = 0;
+    String style = emotion['style']!;
+    String styledegree = emotion['styledegree'] ?? '1.6';
+
+    switch (characterCategory) {
+      case AzureTtsService.categoryAngry:
+        // Deeper vocal weight for angry/grumpy/fierce characters; keep speech unhurried & heavy
+        pitchDelta = (gender == 'male') ? -8 : -5;
+        rateOffset = -2;
+        if (style == 'cheerful' || style == 'hopeful') {
+          style = 'angry';
+          styledegree = '1.6';
+        }
+        break;
+      case AzureTtsService.categoryWise:
+        pitchDelta = (gender == 'male') ? -4 : -2;
+        rateOffset = -3;
+        break;
+      case AzureTtsService.categoryAnimalsBig:
+        // Heavyweight bears, whales, dinosaurs get deep warm resonance and slower unhurried speech
+        pitchDelta = (gender == 'male') ? -6 : -3;
+        rateOffset = -3;
+        break;
+      case AzureTtsService.categoryAnimalsTiny:
+        // Tiny critters and birds stay bright & child-like while remaining easy for kids to follow
+        pitchDelta = isNativeChildVoice ? 1 : (gender == 'male' ? 5 : 3);
+        rateOffset = -1;
+        break;
+      case AzureTtsService.categoryAnimalsAquatic:
+        pitchDelta = isNativeChildVoice ? 0 : (gender == 'male' ? 2 : 1);
+        rateOffset = -2;
+        break;
+      case AzureTtsService.categoryAnimals:
+        pitchDelta = isNativeChildVoice ? 0 : (gender == 'male' ? 3 : 2);
+        rateOffset = -1;
+        break;
+      case AzureTtsService.categoryMagical:
+        // Light shimmering storybook tone with calm pauses
+        pitchDelta = isNativeChildVoice ? 1 : (gender == 'male' ? 4 : 3);
+        rateOffset = -2;
+        break;
+      case AzureTtsService.categoryHeroic:
+        pitchDelta = isNativeChildVoice ? 0 : (gender == 'male' ? 1 : 1);
+        rateOffset = -1;
+        break;
+      case AzureTtsService.categoryRobot:
+        // Crisp steady clockwork cadence
+        pitchDelta = 0;
+        rateOffset = -2;
+        break;
+      case AzureTtsService.categoryGentle:
+        pitchDelta = isNativeChildVoice ? 0 : 1;
+        rateOffset = -3;
+        break;
+      case AzureTtsService.categoryPlayful:
+        pitchDelta = isNativeChildVoice ? 1 : (gender == 'male' ? 4 : 2);
+        rateOffset = 0;
+        break;
+      case AzureTtsService.categoryChild:
+      default:
+        // Slight youthful lift when using youthful voices so characters sound kid-like
+        pitchDelta = isNativeChildVoice ? 0 : (gender == 'male' ? 4 : 2);
+        rateOffset = -1;
+        break;
+    }
+
+    // Hard cap dialogue speed between -18% and -6% so voices are NEVER rushed/pacy for children
+    final int finalRate = (baseRate + rateOffset).clamp(-18, -6);
+    final int finalPitch = (basePitch + pitchDelta).clamp(-18, 12);
+
+    return {
+      ...emotion,
+      'style': style,
+      'styledegree': styledegree,
+      'rate': _formatSignedPercent(finalRate),
+      'pitch': _formatSignedPercent(finalPitch),
+    };
   }
 
   /// 3-Tier Emotion Detection Engine for Character Acting
   /// Tier 1: Spoken Delivery Action Cues (highest precedence)
   /// Tier 2: Sentiment Words inside the dialogue itself
-  /// Tier 3: Scene Atmosphere & Punctuation
+  /// Tier 3: Scene Atmosphere & Punctuation + Character Archetype & Child Pacing
   static Map<String, String> _detectTheatricalEmotion({
     required String dialogueText,
     required String attributionCue,
     required String sceneAtmosphere,
+    String characterCategory = AzureTtsService.categoryChild,
+    String gender = 'male',
+    String voiceName = '',
   }) {
     final combined = '$attributionCue $dialogueText'.toLowerCase();
     final dText = dialogueText.toLowerCase();
 
+    Map<String, String> detected;
+
     // 1. SADNESS / WEEPING / GRIEF
-    // Triggered by crying verbs, tears, heartbreak, or loss
     if (RegExp(r'cried|crying|tears|sobbed|sobbing|sniffled|wept|weeping|grief|sad|sadly|sorrow|lonely|alone|lost my|heartbroken|never find|miss my|farewell|goodbye forever|hurts|hopeless|slumped down').hasMatch(combined)) {
-      return {
+      detected = {
         'style': 'sad',
-        'styledegree': '2.0',   // Maximum tearful sorrow
-        'rate': '-10%',         // Heavy, choked delivery
-        'pitch': '-6%',         // Lowered pitch carries sorrow
+        'styledegree': '1.9',
+        'rate': '-15%',
+        'pitch': '-4%',
         'volume': '82%',
       };
-    }
-
-    // 2. TERROR / PARALYZING FEAR
-    // Triggered by monsters, trembling, screaming in fear, horror
-    if (RegExp(r'terrified|terror|horror|scared|frightened|afraid|creepy monster|dark shadow|shivered|trembled|trembling with fear|gasped in fear|panic|shaking|trapped|what if it eats|crept across').hasMatch(combined)) {
-      return {
+    } else if (RegExp(r'terrified|terror|horror|scared|frightened|afraid|creepy monster|dark shadow|shivered|trembled|trembling with fear|gasped in fear|panic|shaking|trapped|what if it eats|crept across').hasMatch(combined)) {
+      // 2. TERROR / FEAR (tension via pitch/style, still unhurried for child comprehension)
+      detected = {
         'style': 'terrified',
-        'styledegree': '2.0',   // Vivid trembling terror
-        'rate': '+7%',          // Breathless, rapid fear
-        'pitch': '+9%',         // High-tension vocal cords
-        'volume': '92%',
+        'styledegree': '1.9',
+        'rate': '-9%',
+        'pitch': '+6%',
+        'volume': '90%',
       };
-    }
-
-    // 3. WHISPERING / SNEAKING / SECRETS
-    // Triggered by quiet cues, secrets, sneaking, hush
-    if (RegExp(r'whisper|whispered|whispering|secret|quietly|quiet|hush|tiptoe|tiptoed|sneaked|crept|softly|shh|shhh|silent|murmur|murmured|breathed|sleeping giant|don.t make a sound').hasMatch(combined)) {
-      return {
+    } else if (RegExp(r'whisper|whispered|whispering|secret|quietly|quiet|hush|tiptoe|tiptoed|sneaked|crept|softly|shh|shhh|silent|murmur|murmured|breathed|sleeping giant|don.t make a sound').hasMatch(combined)) {
+      // 3. WHISPERING / SNEAKING / SECRETS
+      detected = {
         'style': 'whispering',
-        'styledegree': '2.0',   // Intimate vocalized whisper
-        'rate': '-8%',          // Slow, secretive cadence
-        'pitch': '-3%',
-        'volume': '75%',        // Gentle whisper volume
+        'styledegree': '2.0',
+        'rate': '-15%',
+        'pitch': '-2%',
+        'volume': '76%',
       };
-    }
-
-    // 4. SHOUTING / URGENT ACTION / RESCUE
-    // Triggered by yelling, calling out, danger, alarms, urgent commands
-    if (RegExp(r'shouted|shouting|yelled|yelling|screamed|roared|bellowed|called out|cried out|run!|hurry!|look out!|watch out!|danger!|help!|grab my|hold on!|stop!|jump!|before it snaps').hasMatch(combined)) {
-      return {
+    } else if (RegExp(r'shouted|shouting|yelled|yelling|screamed|roared|bellowed|called out|cried out|run!|hurry!|look out!|watch out!|danger!|help!|grab my|hold on!|stop!|jump!|before it snaps').hasMatch(combined)) {
+      // 4. SHOUTING / URGENT ACTION (clear loud projection, never motor-mouth fast)
+      detected = {
         'style': 'shouting',
-        'styledegree': '2.0',   // Full acoustic projection
-        'rate': '+12%',         // Urgent, high tempo
-        'pitch': '+10%',        // High projecting register
-        'volume': '100%',       // Maximum dynamic volume
-      };
-    }
-
-    // 5. ANGRY / DEFIANT / BRAVE CONFRONTATION
-    // Triggered by rage, growling, clenched fists, defiance
-    if (RegExp(r'angry|angrily|furious|rage|stomped|glared|growled|grumbled|snarled|slammed|how dare you|leave him alone|not fair|fight back').hasMatch(combined)) {
-      return {
-        'style': 'angry',
-        'styledegree': '1.8',
-        'rate': '+7%',
-        'pitch': '+4%',
+        'styledegree': '1.9',
+        'rate': '-6%',
+        'pitch': '+6%',
         'volume': '98%',
       };
-    }
-
-    // 6. CHEERFUL / JUBILANT / LAUGHTER
-    // Triggered by laughing, giggling, celebrating, pure joy
-    if (RegExp(r'laughed|laughing|laughter|giggled|giggling|chuckle|chuckled|smiled|grinned|happy|happily|delighted|joy|yay|hooray|hurray|cheered|we did it|found the|best friend|celebrate|pure joy').hasMatch(combined)) {
-      return {
+    } else if (RegExp(r'angry|angrily|furious|rage|stomped|glared|growled|grumbled|snarled|slammed|how dare you|leave him alone|not fair|fight back').hasMatch(combined)) {
+      // 5. ANGRY / DEFIANT / BRAVE CONFRONTATION (deep deliberate cadence)
+      detected = {
+        'style': 'angry',
+        'styledegree': '1.8',
+        'rate': '-10%',
+        'pitch': '-2%',
+        'volume': '95%',
+      };
+    } else if (RegExp(r'laughed|laughing|laughter|giggled|giggling|chuckle|chuckled|smiled|grinned|happy|happily|delighted|joy|yay|hooray|hurray|cheered|we did it|found the|best friend|celebrate|pure joy').hasMatch(combined)) {
+      // 6. CHEERFUL / JUBILANT / LAUGHTER (warm & upbeat without rushing)
+      detected = {
         'style': 'cheerful',
-        'styledegree': '1.9',   // Upbeat bubbling laughter
-        'rate': '+6%',          // Bouncy, bright tempo
-        'pitch': '+6%',         // Melodic smiling pitch
-        'volume': '94%',
+        'styledegree': '1.8',
+        'rate': '-10%',
+        'pitch': '+4%',
+        'volume': '92%',
       };
-    }
-
-    // 7. EXCITED / WONDER / DISCOVERY
-    // Triggered by magic, amazing discoveries, adventurous awe
-    if (RegExp(r'excited|excitedly|amazing|incredible|wow|wonder|magic|magical|sparkling|treasure|adventure|flying|flew|soared|discovered|look at that|breathtaking').hasMatch(combined)) {
-      return {
+    } else if (RegExp(r'excited|excitedly|amazing|incredible|wow|wonder|magic|magical|sparkling|treasure|adventure|flying|flew|soared|discovered|look at that|breathtaking').hasMatch(combined)) {
+      // 7. EXCITED / WONDER / DISCOVERY (bright wonder while staying clear and slow)
+      detected = {
         'style': 'excited',
-        'styledegree': '2.0',   // High-energy wonder
-        'rate': '+8%',
-        'pitch': '+8%',
-        'volume': '96%',
-      };
-    }
-
-    // 8. HOPEFUL / TENDER / INSPIRING
-    // Triggered by dreams, promises, future hopes, sunrise
-    if (RegExp(r'hope|hoped|hopeful|dream|wish|believe|promise|promised|someday|one day|tomorrow|sunrise|rainbow|together forever|gentle|peace').hasMatch(combined)) {
-      return {
-        'style': 'hopeful',
-        'styledegree': '1.8',   // Uplifting, tender delivery
-        'rate': '-2%',
-        'pitch': '+3%',
-        'volume': '88%',
-      };
-    }
-
-    // Fallback based on punctuation intensity
-    if (dText.contains('!') || dText.contains('¡')) {
-      return {
-        'style': 'excited',
-        'styledegree': '1.7',
-        'rate': '+6%',
+        'styledegree': '1.9',
+        'rate': '-8%',
         'pitch': '+5%',
         'volume': '94%',
       };
+    } else if (RegExp(r'hope|hoped|hopeful|dream|wish|believe|promise|promised|someday|one day|tomorrow|sunrise|rainbow|together forever|gentle|peace').hasMatch(combined)) {
+      // 8. HOPEFUL / TENDER / INSPIRING
+      detected = {
+        'style': 'hopeful',
+        'styledegree': '1.8',
+        'rate': '-12%',
+        'pitch': '+2%',
+        'volume': '88%',
+      };
+    } else if (dText.contains('!') || dText.contains('¡')) {
+      detected = {
+        'style': 'excited',
+        'styledegree': '1.7',
+        'rate': '-8%',
+        'pitch': '+4%',
+        'volume': '92%',
+      };
+    } else {
+      // Default friendly conversational pace suited for children
+      detected = {
+        'style': 'cheerful',
+        'styledegree': '1.4',
+        'rate': '-12%',
+        'pitch': '+1%',
+        'volume': '90%',
+      };
     }
 
-    // Default friendly conversational tone
-    return {
-      'style': 'cheerful',
-      'styledegree': '1.4',
-      'rate': '+2%',
-      'pitch': '+2%',
-      'volume': '90%',
-    };
+    return _applyCategoryAndChildPacing(
+      emotion: detected,
+      characterCategory: characterCategory,
+      gender: gender,
+      voiceName: voiceName,
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -419,40 +529,40 @@ class AgenticAudioDirectorService {
           .replaceAll('"', '&quot;')
           .replaceAll("'", '&apos;');
 
-      // Sculpt pauses according to emotional context
+      // Sculpt child-clear pauses so young listeners have time to process every sentence
       String textWithPauses;
-      if (style == 'sad') {
-        // Lingering, choked pauses for sorrow
+      if (style == 'sad' || style == 'angry') {
+        // Lingering, deliberate pauses
         textWithPauses = cleanText
-            .replaceAll(RegExp(r'\.\s+'), '.<break time="400ms"/> ')
-            .replaceAll(RegExp(r'!\s+'), '!<break time="300ms"/> ')
-            .replaceAll(RegExp(r'\?\s+'), '?<break time="350ms"/> ')
-            .replaceAll(RegExp(r',\s+'), ',<break time="180ms"/> ')
-            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="500ms"/>');
+            .replaceAll(RegExp(r'\.\s+'), '.<break time="520ms"/> ')
+            .replaceAll(RegExp(r'!\s+'), '!<break time="420ms"/> ')
+            .replaceAll(RegExp(r'\?\s+'), '?<break time="450ms"/> ')
+            .replaceAll(RegExp(r',\s+'), ',<break time="240ms"/> ')
+            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="600ms"/>');
       } else if (style == 'shouting' || style == 'excited') {
-        // Fast, breathless, snappy pauses for urgent excitement
+        // Clear, upbeat pauses — still unhurried enough for children to follow
         textWithPauses = cleanText
-            .replaceAll(RegExp(r'\.\s+'), '.<break time="220ms"/> ')
-            .replaceAll(RegExp(r'!\s+'), '!<break time="180ms"/> ')
-            .replaceAll(RegExp(r'\?\s+'), '?<break time="220ms"/> ')
-            .replaceAll(RegExp(r',\s+'), ',<break time="100ms"/> ')
-            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="300ms"/>');
+            .replaceAll(RegExp(r'\.\s+'), '.<break time="380ms"/> ')
+            .replaceAll(RegExp(r'!\s+'), '!<break time="320ms"/> ')
+            .replaceAll(RegExp(r'\?\s+'), '?<break time="360ms"/> ')
+            .replaceAll(RegExp(r',\s+'), ',<break time="190ms"/> ')
+            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="450ms"/>');
       } else if (style == 'whispering') {
         // Hushed, careful pauses for stealth and quiet secrets
         textWithPauses = cleanText
-            .replaceAll(RegExp(r'\.\s+'), '.<break time="320ms"/> ')
-            .replaceAll(RegExp(r'!\s+'), '!<break time="250ms"/> ')
-            .replaceAll(RegExp(r'\?\s+'), '?<break time="300ms"/> ')
-            .replaceAll(RegExp(r',\s+'), ',<break time="150ms"/> ')
-            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="450ms"/>');
+            .replaceAll(RegExp(r'\.\s+'), '.<break time="450ms"/> ')
+            .replaceAll(RegExp(r'!\s+'), '!<break time="360ms"/> ')
+            .replaceAll(RegExp(r'\?\s+'), '?<break time="420ms"/> ')
+            .replaceAll(RegExp(r',\s+'), ',<break time="220ms"/> ')
+            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="550ms"/>');
       } else {
-        // Classic audiobook golden-ratio pacing
+        // Warm child-comprehension pacing
         textWithPauses = cleanText
-            .replaceAll(RegExp(r'\.\s+'), '.<break time="300ms"/> ')
-            .replaceAll(RegExp(r'!\s+'), '!<break time="240ms"/> ')
-            .replaceAll(RegExp(r'\?\s+'), '?<break time="280ms"/> ')
-            .replaceAll(RegExp(r',\s+'), ',<break time="130ms"/> ')
-            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="450ms"/>');
+            .replaceAll(RegExp(r'\.\s+'), '.<break time="420ms"/> ')
+            .replaceAll(RegExp(r'!\s+'), '!<break time="340ms"/> ')
+            .replaceAll(RegExp(r'\?\s+'), '?<break time="380ms"/> ')
+            .replaceAll(RegExp(r',\s+'), ',<break time="200ms"/> ')
+            .replaceAll(RegExp(r'…|\.{3}'), '…<break time="520ms"/>');
       }
 
       paced.add({
@@ -490,9 +600,9 @@ class AgenticAudioDirectorService {
       final String cleanText = rawText;
 
       ssml.writeln("  <voice name='$voice'>");
-      // Add natural transition pause inside the voice tag (Azure W3C compliance)
+      // Add generous speaker transition pause so children clearly distinguish voices
       if (i > 0) {
-        ssml.writeln("    <break time='260ms'/>");
+        ssml.writeln("    <break time='380ms'/>");
       }
       ssml.writeln("    <mstts:express-as style='$style' styledegree='$styledegree'>");
       ssml.writeln("      <prosody rate='$rate' pitch='$pitch' volume='$volume'>");

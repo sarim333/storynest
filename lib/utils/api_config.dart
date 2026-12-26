@@ -45,6 +45,9 @@ class ApiConfig {
   /// Modal Cloud Serverless FLUX.1-schnell Image Generation Endpoint
   static String fluxBaseUrl = 'https://sarimsatti662--storynest-flux-schnell-fluxmodel-web.us-east.modal.run';
 
+  /// Toggle to allow/disconnect remote Modal FLUX GPU calls (currently disabled to avoid burning credits during TTS testing)
+  static bool enableModalFlux = const bool.fromEnvironment('ENABLE_MODAL_FLUX', defaultValue: false);
+
   static String get imageGenerateUrl => '$fluxBaseUrl/generate';
 
   /// Azure Cognitive Services Text-to-Speech API Credentials (pass via --dart-define)

@@ -57,6 +57,7 @@ app.*.map.json
 apks/
 *.apk
 *.mp4
+*.zip
 *.docx
 *.pptx
 Sarim_Iqbal_CV.png

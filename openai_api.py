@@ -1126,6 +1126,7 @@ CRITICAL INSTRUCTIONS:
    - "species": explicit physical identity (e.g., "golden lion cub", "red fox", "human girl", "tiny blue robin")
    - "visual_appearance": fixed 8-12 word visual anchor describing fur/skin, colors, size, and outfit/accessories (e.g., "small golden lion cub with a fluffy brown mane and bright amber eyes")
    - "personality": emotional traits and signature speech habits
+   - "voice_category": MUST be one of "child" (default for young characters/heroes), "animals" (woodland/pet critters), "animals_tiny" (mice, bunnies, birds, squirrels, hedgehogs, insects), "animals_big" (bears, dinosaurs, whales, lions, elephants), "animals_aquatic" (otters, dolphins, octopuses, turtles, penguins), "angry" (grumpy, fierce, or villain characters), "wise" (elders, parents, owls, professors, wizards), "gentle" (shy, timid, soft characters), "playful" (silly, curious, energetic characters), "magical" (fairies, sprites, elves, unicorns), "heroic" (captains, knights, astronauts, explorers), or "robot" (robots, clockwork toys). Mostly choose "child" or "animals*" unless another role clearly fits!
 2. Magical World Setting: vibrant sensory details (colors, atmosphere, nature).
 3. Core Moral Lesson: kindness, courage, cooperation, curiosity, or empathy.
 4. Multi-Stage Plot Architecture ({length_spec['label']} — {total_choices} choices total):
@@ -1136,8 +1137,8 @@ Output STRICT JSON only:
 {{
   "title": "Fairytale Title",
   "characters": [
-    {{"name": "...", "gender": "male"|"female", "species": "...", "visual_appearance": "...", "personality": "..."}},
-    {{"name": "...", "gender": "male"|"female", "species": "...", "visual_appearance": "...", "personality": "..."}}
+    {{"name": "...", "gender": "male"|"female", "species": "...", "visual_appearance": "...", "personality": "...", "voice_category": "child"|"animals"|"animals_tiny"|"animals_big"|"animals_aquatic"|"angry"|"wise"|"gentle"|"playful"|"magical"|"heroic"|"robot"}},
+    {{"name": "...", "gender": "male"|"female", "species": "...", "visual_appearance": "...", "personality": "...", "voice_category": "child"|"animals"|"animals_tiny"|"animals_big"|"animals_aquatic"|"angry"|"wise"|"gentle"|"playful"|"magical"|"heroic"|"robot"}}
   ],
   "setting": "...",
   "moral": "...",
@@ -2436,7 +2437,7 @@ async def generate_story(req: StoryRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-class RecommendationRequest(BaseModel):
+class                                                                                                       XmendationRequest(BaseModel):
     interests: List[str] = []
     favorite_genre: str = "Adventure, Fantasy"
     favorite_theme: str = "Dreamy Twilight"

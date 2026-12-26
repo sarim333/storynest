@@ -19,41 +19,363 @@ class AzureTtsService {
   bool get isPlaying => _isPlaying;
   AudioPlayer get audioPlayer => _audioPlayer;
 
-  // ── CERTIFIED EXPRESSIVE GENDERED VOICE POOLS (28 VOICES: 14 MALE + 14 FEMALE) ──
-  // Expanded pool so each new story of a parent account rotates to fresh unused voices.
+  // ── CHARACTER VOICE CATEGORIES ───────────────────────────────────────────
+  // Characters are grouped by personality, creature type, and role so each gets
+  // an expressive Azure Neural voice, while keeping most characters child/youthful.
+  static const String categoryChild = 'child';
+  static const String categoryAngry = 'angry';
+  static const String categoryWise = 'wise';
+  static const String categoryGentle = 'gentle';
+  static const String categoryPlayful = 'playful';
+  static const String categoryAnimals = 'animals';
+  static const String categoryAnimalsTiny = 'animals_tiny';
+  static const String categoryAnimalsBig = 'animals_big';
+  static const String categoryAnimalsAquatic = 'animals_aquatic';
+  static const String categoryMagical = 'magical';
+  static const String categoryHeroic = 'heroic';
+  static const String categoryRobot = 'robot';
+
+  static const Set<String> animalVoiceCategories = {
+    categoryAnimals,
+    categoryAnimalsTiny,
+    categoryAnimalsBig,
+    categoryAnimalsAquatic,
+  };
+
+  static const Set<String> supportedVoiceCategories = {
+    categoryChild,
+    categoryAngry,
+    categoryWise,
+    categoryGentle,
+    categoryPlayful,
+    categoryAnimals,
+    categoryAnimalsTiny,
+    categoryAnimalsBig,
+    categoryAnimalsAquatic,
+    categoryMagical,
+    categoryHeroic,
+    categoryRobot,
+  };
+
+  /// Returns `true` when [category] belongs to the Animals voice group.
+  static bool isAnimalCategory(String category) =>
+      animalVoiceCategories.contains(category.trim().toLowerCase());
+
+  /// Descriptive metadata (label, role focus, voice timbre) for each character category.
+  static const Map<String, Map<String, String>> categoryProfiles = {
+    categoryChild: {
+      'label': 'Child / Young Hero',
+      'timbre': 'Youthful, clear child-like voices',
+    },
+    categoryAnimals: {
+      'label': 'Animals (Woodland & Companions)',
+      'timbre': 'Lively child-friendly critter voices',
+    },
+    categoryAnimalsTiny: {
+      'label': 'Animals — Tiny Critters & Birds',
+      'timbre': 'Light, bright child-like chirpy voices',
+    },
+    categoryAnimalsBig: {
+      'label': 'Animals — Big & Mighty Beasts',
+      'timbre': 'Warm, deep resonant heavyweight voices',
+    },
+    categoryAnimalsAquatic: {
+      'label': 'Animals — Ocean & River Creatures',
+      'timbre': 'Smooth, melodic flowing voices',
+    },
+    categoryAngry: {
+      'label': 'Angry / Grumpy / Fierce Villain',
+      'timbre': 'Deep, heavy bass/alto voices',
+    },
+    categoryWise: {
+      'label': 'Wise / Elder / Mentor / Royal',
+      'timbre': 'Warm, steady grounded voices',
+    },
+    categoryGentle: {
+      'label': 'Gentle / Shy / Caring',
+      'timbre': 'Soft, calm tender voices',
+    },
+    categoryPlayful: {
+      'label': 'Playful / Curious / Silly',
+      'timbre': 'Upbeat child & youthful voices',
+    },
+    categoryMagical: {
+      'label': 'Magical / Fairy / Sprite / Starlight',
+      'timbre': 'Airy, shimmering melodic voices',
+    },
+    categoryHeroic: {
+      'label': 'Heroic / Brave Explorer / Captain',
+      'timbre': 'Confident, clear youthful voices',
+    },
+    categoryRobot: {
+      'label': 'Robot / Clockwork / Toy',
+      'timbre': 'Crisp, rhythmic articulated voices',
+    },
+  };
+
+  /// Returns metadata (`label`, `timbre`) for a category, falling back to `child`.
+  static Map<String, String> getCategoryMetadata(String category) {
+    final normalized = _normalizeVoiceCategory(category) ?? categoryChild;
+    return categoryProfiles[normalized] ?? categoryProfiles[categoryChild]!;
+  }
+
+  // ── CERTIFIED EXPRESSIVE GENDERED VOICE POOLS ───────────────────────────
+  // Child & youthful voices appear first so general characters mostly sound like kids.
   static const List<String> _maleVoices = [
-    'en-US-GuyNeural',          // Dynamic, heroic, highly expressive male
-    'en-US-DavisNeural',        // Expressive young male, rich emotional range
-    'en-US-JasonNeural',        // Adventurous, energetic, emotional male
-    'en-US-TonyNeural',         // Warm, passionate, expressive male
-    'en-US-ChristopherNeural',  // Clear male secondary voice
-    'en-US-BrandonNeural',      // Friendly young male voice
-    'en-US-AndrewNeural',       // Warm conversational male voice
+    'en-US-BrandonNeural',      // Friendly young boy/youth voice
     'en-US-BrianNeural',        // Expressive youthful male voice
+    'en-US-DavisNeural',        // Expressive young male, rich emotional range
+    'en-US-JasonNeural',        // Adventurous, energetic young male
+    'en-US-JacobNeural',        // Clear natural young male voice
+    'en-CA-LiamNeural',         // Canadian youthful male accent
     'en-US-EricNeural',         // Calm friendly male voice
-    'en-US-JacobNeural',        // Clear natural male voice
-    'en-US-SteffanNeural',      // Storyteller male voice
+    'en-US-AndrewNeural',       // Warm storytelling male voice
+    'en-US-GuyNeural',          // Dynamic, heroic, expressive male
+    'en-US-ChristopherNeural',  // Clear steady male voice
+    'en-US-TonyNeural',         // Strong dramatic male voice
+    'en-US-SteffanNeural',      // Deep grounded storyteller male voice
+    'en-US-RogerNeural',        // Deep resonant male voice (ideal for angry/fierce)
     'en-GB-RyanNeural',         // British male accent
     'en-AU-WilliamNeural',      // Australian male accent
-    'en-CA-LiamNeural',         // Canadian male accent
   ];
 
   static const List<String> _femaleVoices = [
-    'en-US-JennyNeural',        // Expressive, warm, highly emotional heroine
-    'en-US-SaraNeural',         // Bright, emotional, energetic female
-    'en-US-JaneNeural',         // Expressive, emotive female
-    'en-US-NancyNeural',        // Hopeful, gentle, emotive female
-    'en-US-AnaNeural',          // Young child female voice
-    'en-US-MichelleNeural',     // Warm friendly female voice
+    'en-US-AnaNeural',          // Authentic young child female voice
+    'en-GB-MaisieNeural',       // Authentic British child female voice
+    'en-US-SaraNeural',         // Bright, emotional youthful female
+    'en-US-AshleyNeural',       // Clear cheerful youthful female
+    'en-US-AmberNeural',        // Playful warm youthful female
+    'en-US-JennyNeural',        // Expressive, warm heroine
     'en-US-AvaNeural',          // Natural expressive female voice
     'en-US-EmmaNeural',         // Gentle storytelling female voice
-    'en-US-AmberNeural',        // Playful warm female voice
-    'en-US-AshleyNeural',       // Clear cheerful female voice
-    'en-US-CoraNeural',         // Soft thoughtful female voice
-    'en-GB-MaisieNeural',       // British child female accent
+    'en-US-NancyNeural',        // Hopeful, gentle, emotive female
+    'en-US-JaneNeural',         // Intense, dramatic emotive female
+    'en-US-MichelleNeural',     // Deeper firm female voice
+    'en-US-CoraNeural',         // Low, warm weighty female voice
     'en-AU-NatashaNeural',      // Australian female accent
     'en-CA-ClaraNeural',        // Canadian female accent
   ];
+
+  // Category-specific gendered pools so each archetype receives an appropriate timbre.
+  static const Map<String, Map<String, List<String>>> _categorizedVoices = {
+    categoryChild: {
+      'female': [
+        'en-US-AnaNeural',
+        'en-GB-MaisieNeural',
+        'en-US-SaraNeural',
+        'en-US-AshleyNeural',
+        'en-US-AmberNeural',
+        'en-US-JennyNeural',
+        'en-US-AvaNeural',
+        'en-US-EmmaNeural',
+      ],
+      'male': [
+        'en-US-BrandonNeural',
+        'en-US-BrianNeural',
+        'en-US-DavisNeural',
+        'en-US-JasonNeural',
+        'en-US-JacobNeural',
+        'en-CA-LiamNeural',
+        'en-US-EricNeural',
+        'en-US-GuyNeural',
+      ],
+    },
+    categoryAngry: {
+      'male': [
+        'en-US-RogerNeural',        // Deep resonant bass/baritone
+        'en-US-TonyNeural',         // Strong heavy dramatic
+        'en-US-SteffanNeural',      // Grounded forceful storyteller
+        'en-US-ChristopherNeural',  // Firm stern male
+        'en-US-GuyNeural',          // Bold dramatic projection
+        'en-GB-RyanNeural',
+        'en-AU-WilliamNeural',
+      ],
+      'female': [
+        'en-US-JaneNeural',         // Sharp dramatic emotive
+        'en-US-CoraNeural',         // Deeper weighty alto
+        'en-US-MichelleNeural',     // Firm authoritative female
+        'en-AU-NatashaNeural',
+        'en-CA-ClaraNeural',
+        'en-US-NancyNeural',
+      ],
+    },
+    categoryWise: {
+      'male': [
+        'en-US-AndrewNeural',
+        'en-US-SteffanNeural',
+        'en-US-EricNeural',
+        'en-US-ChristopherNeural',
+        'en-US-RogerNeural',
+        'en-GB-RyanNeural',
+      ],
+      'female': [
+        'en-US-EmmaNeural',
+        'en-US-CoraNeural',
+        'en-US-MichelleNeural',
+        'en-US-NancyNeural',
+        'en-US-JennyNeural',
+        'en-CA-ClaraNeural',
+      ],
+    },
+    categoryGentle: {
+      'female': [
+        'en-US-AnaNeural',
+        'en-GB-MaisieNeural',
+        'en-US-NancyNeural',
+        'en-US-CoraNeural',
+        'en-US-EmmaNeural',
+        'en-US-AshleyNeural',
+      ],
+      'male': [
+        'en-US-BrandonNeural',
+        'en-US-JacobNeural',
+        'en-US-EricNeural',
+        'en-US-BrianNeural',
+        'en-US-AndrewNeural',
+      ],
+    },
+    categoryPlayful: {
+      'female': [
+        'en-GB-MaisieNeural',
+        'en-US-AnaNeural',
+        'en-US-AmberNeural',
+        'en-US-SaraNeural',
+        'en-US-AshleyNeural',
+        'en-US-JennyNeural',
+      ],
+      'male': [
+        'en-US-JasonNeural',
+        'en-US-BrandonNeural',
+        'en-US-DavisNeural',
+        'en-US-BrianNeural',
+        'en-US-JacobNeural',
+      ],
+    },
+    categoryAnimals: {
+      'female': [
+        'en-GB-MaisieNeural',
+        'en-US-AnaNeural',
+        'en-US-AmberNeural',
+        'en-US-AshleyNeural',
+        'en-US-SaraNeural',
+        'en-US-JennyNeural',
+        'en-US-AvaNeural',
+      ],
+      'male': [
+        'en-US-BrandonNeural',
+        'en-US-JasonNeural',
+        'en-US-DavisNeural',
+        'en-US-BrianNeural',
+        'en-US-JacobNeural',
+        'en-CA-LiamNeural',
+        'en-US-EricNeural',
+      ],
+    },
+    categoryAnimalsTiny: {
+      'female': [
+        'en-US-AnaNeural',          // Young child voice ideal for tiny mice, bunnies, birds
+        'en-GB-MaisieNeural',       // Bright child voice ideal for squirrels, hedgehogs, fairies
+        'en-US-AmberNeural',
+        'en-US-AshleyNeural',
+        'en-US-SaraNeural',
+      ],
+      'male': [
+        'en-US-BrandonNeural',      // Young boy voice ideal for tiny critters & chicks
+        'en-US-BrianNeural',
+        'en-US-JacobNeural',
+        'en-US-JasonNeural',
+        'en-US-DavisNeural',
+      ],
+    },
+    categoryAnimalsBig: {
+      'male': [
+        'en-US-SteffanNeural',      // Warm deep storyteller ideal for bears, whales, dinosaurs
+        'en-US-AndrewNeural',
+        'en-US-RogerNeural',        // Deep resonant bass for elephants, lions, giants
+        'en-US-ChristopherNeural',
+        'en-US-TonyNeural',
+        'en-GB-RyanNeural',
+        'en-AU-WilliamNeural',
+      ],
+      'female': [
+        'en-US-CoraNeural',         // Low warm weighty female for big friendly creatures
+        'en-US-MichelleNeural',
+        'en-US-EmmaNeural',
+        'en-US-JaneNeural',
+        'en-AU-NatashaNeural',
+        'en-CA-ClaraNeural',
+      ],
+    },
+    categoryAnimalsAquatic: {
+      'female': [
+        'en-US-AvaNeural',          // Smooth, flowing oceanic warmth
+        'en-US-JennyNeural',
+        'en-US-SaraNeural',
+        'en-US-AnaNeural',
+        'en-GB-MaisieNeural',
+        'en-US-NancyNeural',
+      ],
+      'male': [
+        'en-US-DavisNeural',
+        'en-US-BrandonNeural',
+        'en-US-EricNeural',
+        'en-US-BrianNeural',
+        'en-CA-LiamNeural',
+        'en-US-JasonNeural',
+      ],
+    },
+    categoryMagical: {
+      'female': [
+        'en-GB-MaisieNeural',
+        'en-US-AnaNeural',
+        'en-US-SaraNeural',
+        'en-US-AmberNeural',
+        'en-US-AvaNeural',
+        'en-US-JennyNeural',
+      ],
+      'male': [
+        'en-US-BrandonNeural',
+        'en-US-BrianNeural',
+        'en-US-JacobNeural',
+        'en-US-DavisNeural',
+        'en-GB-RyanNeural',
+      ],
+    },
+    categoryHeroic: {
+      'male': [
+        'en-US-JasonNeural',
+        'en-US-DavisNeural',
+        'en-US-BrandonNeural',
+        'en-US-GuyNeural',
+        'en-CA-LiamNeural',
+        'en-US-TonyNeural',
+      ],
+      'female': [
+        'en-US-JennyNeural',
+        'en-US-SaraNeural',
+        'en-US-AshleyNeural',
+        'en-US-AnaNeural',
+        'en-GB-MaisieNeural',
+        'en-US-AvaNeural',
+      ],
+    },
+    categoryRobot: {
+      'male': [
+        'en-US-ChristopherNeural',
+        'en-US-EricNeural',
+        'en-US-JacobNeural',
+        'en-US-BrandonNeural',
+        'en-AU-WilliamNeural',
+      ],
+      'female': [
+        'en-US-MichelleNeural',
+        'en-US-AshleyNeural',
+        'en-CA-ClaraNeural',
+        'en-US-NancyNeural',
+        'en-US-JennyNeural',
+      ],
+    },
+  };
 
   // Combined pool for backward compatibility
   static const List<String> voicePool50 = [
@@ -70,6 +392,7 @@ class AzureTtsService {
   //    reliably resolves to that character's booked voice.
   static final Map<String, String> _characterVoiceCache = {};
   static final Map<String, String> _characterGenderCache = {};
+  static final Map<String, String> _characterCategoryCache = {};
   static final Map<String, String> _characterAliasMap = {};
   static final Map<String, String> _lockedNarratorVoice = {};
   static final Map<String, String> _lastActiveSpeaker = {};
@@ -94,6 +417,7 @@ class AzureTtsService {
   static void clearVoiceCache() {
     _characterVoiceCache.clear();
     _characterGenderCache.clear();
+    _characterCategoryCache.clear();
     _characterAliasMap.clear();
     _lockedNarratorVoice.clear();
     _lastActiveSpeaker.clear();
@@ -149,6 +473,7 @@ class AzureTtsService {
     final narrator = getNarratorVoice(storyTitle);
     final Map<String, String> characters = {};
     final Map<String, String> genders = {};
+    final Map<String, String> categories = {};
     final Map<String, String> aliases = {};
 
     _characterVoiceCache.forEach((key, voice) {
@@ -163,6 +488,12 @@ class AzureTtsService {
         if (charKey.isNotEmpty) genders[charKey] = gender;
       }
     });
+    _characterCategoryCache.forEach((key, category) {
+      if (key.startsWith(prefix)) {
+        final charKey = key.substring(prefix.length);
+        if (charKey.isNotEmpty) categories[charKey] = category;
+      }
+    });
     _characterAliasMap.forEach((key, target) {
       if (key.startsWith(prefix)) {
         final aliasKey = key.substring(prefix.length);
@@ -174,6 +505,7 @@ class AzureTtsService {
       'narrator_voice': narrator,
       'characters': characters,
       'genders': genders,
+      'categories': categories,
       'aliases': aliases,
     };
   }
@@ -206,6 +538,17 @@ class AzureTtsService {
         final gender = v.toString().trim().toLowerCase();
         if (charKey.isNotEmpty && (gender == 'male' || gender == 'female')) {
           _characterGenderCache['$cleanStory:$charKey'] = gender;
+        }
+      });
+    }
+
+    final rawCategories = voiceCast['categories'];
+    if (rawCategories is Map) {
+      rawCategories.forEach((k, v) {
+        final charKey = k.toString().trim().toLowerCase();
+        final normalizedCat = _normalizeVoiceCategory(v.toString());
+        if (charKey.isNotEmpty && normalizedCat != null) {
+          _characterCategoryCache['$cleanStory:$charKey'] = normalizedCat;
         }
       });
     }
@@ -522,8 +865,171 @@ class AzureTtsService {
     return cleanChar;
   }
 
-  /// Registers the story characters with explicit gender and assigns each character
-  /// their own exclusive neural voice matching their gender (male -> male neural, female -> female neural).
+  /// Normalizes an explicit category string to one of the supported archetypes.
+  static String? _normalizeVoiceCategory(String? raw) {
+    if (raw == null) return null;
+    final clean = raw.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    if (clean == categoryAnimalsTiny || RegExp(r'animals?_?(?:tiny|small|bird|critter|insect)').hasMatch(clean)) {
+      return categoryAnimalsTiny;
+    }
+    if (clean == categoryAnimalsBig || RegExp(r'animals?_?(?:big|large|giant|beast|heavy|dino)').hasMatch(clean)) {
+      return categoryAnimalsBig;
+    }
+    if (clean == categoryAnimalsAquatic || RegExp(r'animals?_?(?:aquatic|sea|ocean|water|marine|fish)').hasMatch(clean)) {
+      return categoryAnimalsAquatic;
+    }
+    if (clean == categoryAnimals || RegExp(r'\banimals?\b|critter|creature|wildlife').hasMatch(clean)) {
+      return categoryAnimals;
+    }
+    if (clean == categoryAngry || RegExp(r'angry|fierce|grump|villain|bully|mad|furious').hasMatch(clean)) {
+      return categoryAngry;
+    }
+    if (clean == categoryWise || RegExp(r'wise|elder|mentor|royal|old|professor').hasMatch(clean)) {
+      return categoryWise;
+    }
+    if (clean == categoryRobot || RegExp(r'robot|bot|clockwork|android|mech').hasMatch(clean)) {
+      return categoryRobot;
+    }
+    if (clean == categoryMagical || RegExp(r'magic|magical|fairy|sprite|elf|unicorn|enchant').hasMatch(clean)) {
+      return categoryMagical;
+    }
+    if (clean == categoryHeroic || RegExp(r'hero|heroic|knight|captain|astronaut|explorer').hasMatch(clean)) {
+      return categoryHeroic;
+    }
+    if (clean == categoryGentle || RegExp(r'gentle|shy|timid|sweet|calm|soft').hasMatch(clean)) {
+      return categoryGentle;
+    }
+    if (clean == categoryPlayful || RegExp(r'playful|silly|funny|cheerful|curious|energetic').hasMatch(clean)) {
+      return categoryPlayful;
+    }
+    if (clean == categoryChild || RegExp(r'child|kid|young|youth|cub|default').hasMatch(clean)) {
+      return categoryChild;
+    }
+    return null;
+  }
+
+  /// Classifies an animal creature phrase into an Animal sub-category (`animals_tiny`, `animals_big`,
+  /// `animals_aquatic`, or general `animals`) so different creatures sound distinct.
+  static String? _classifyAnimalSubcategory(String source) {
+    if (source.isEmpty) return null;
+    if (RegExp(r'\b(dolphin|otter|octopus|seal|seahorse|crab|starfish|fish|clownfish|goldfish|penguin|turtle|tortoise|duck|duckling|frog|toad|walrus|narwhal|jellyfish|lobster|whale\s*calf)\b').hasMatch(source)) {
+      return categoryAnimalsAquatic;
+    }
+    if (RegExp(r'\b(bear|lion|elephant|whale|dino|dinosaur|brontosaurus|trex|t-rex|triceratops|gorilla|hippo|hippopotamus|badger|tiger|moose|mammoth|crocodile|alligator|rhino|buffalo|wolf|dragon|shark)\b').hasMatch(source)) {
+      return categoryAnimalsBig;
+    }
+    if (RegExp(r'\b(mouse|mice|dormouse|squirrel|bunny|rabbit|hare|hedgehog|chipmunk|hamster|robin|sparrow|parrot|bird|songbird|owl|chick|duckling|butterfly|firefly|bee|ladybug|cricket|caterpillar|snail|puppy|pup|kitten|kitty|lamb|fawn|bat)\b').hasMatch(source)) {
+      return categoryAnimalsTiny;
+    }
+    if (RegExp(r'\b(animal|animals|critter|creature|pet|cub|fox|koala|cat|dog|pony|horse|deer|stag|monkey|panda|raccoon|donkey|goat|sheep|cow|pig|beaver|sloth|llama|alpaca|kangaroo|cheetah|leopard)\b').hasMatch(source)) {
+      return categoryAnimals;
+    }
+    return null;
+  }
+
+  /// Classifies a character into a vocal archetype (`angry`, `wise`, `animals_*`, `robot`,
+  /// `magical`, `gentle`, `playful`, `heroic`, or default `child`) using explicit tags,
+  /// character metadata (`personality`, `species`), and nearby story context.
+  static String detectCharacterCategory(
+    String characterName, {
+    String traitText = '',
+    String contextText = '',
+    String? explicitCategory,
+  }) {
+    final traitClean = '${characterName.trim()} ${traitText.trim()}'.toLowerCase();
+    String nearbyContext = '';
+    if (contextText.isNotEmpty && characterName.trim().isNotEmpty) {
+      final ctxLower = contextText.toLowerCase();
+      final nameClean = characterName.trim().toLowerCase();
+      final idx = ctxLower.indexOf(nameClean);
+      if (idx != -1) {
+        nearbyContext = ctxLower.substring(
+          (idx - 45).clamp(0, ctxLower.length),
+          (idx + nameClean.length + 75).clamp(0, ctxLower.length),
+        );
+      }
+    }
+
+    final explicit = _normalizeVoiceCategory(explicitCategory);
+    if (explicit != null) {
+      // If caller gave broad 'animals', refine to tiny/big/aquatic when species cues appear
+      if (explicit == categoryAnimals) {
+        return _classifyAnimalSubcategory(traitClean) ??
+            _classifyAnimalSubcategory(nearbyContext) ??
+            categoryAnimals;
+      }
+      return explicit;
+    }
+
+    String? classifyText(String source) {
+      if (source.isEmpty) return null;
+      // 1. Angry / fierce / grumpy villains take priority so antagonists always get deep voices
+      if (RegExp(r'\b(angry|angrily|furious|rage|grumpy|grouchy|cranky|fierce|ferocious|mean|villain|bully|wicked|cruel|greedy|selfish|bossy|huffy|snarled|snarl|growled|growl|roared|roar|scowled|scowl|stomped|stomp|glared|glare|snapped|hissed|grumbled|scolded|ogre|troll|monster|goblin|bandit|giant|witch)\b').hasMatch(source)) {
+        return categoryAngry;
+      }
+      // 2. Wise / elder / mentor / professor figures
+      if (RegExp(r'\b(wise|wisdom|elder|elderly|ancient|grandpa|grandfather|grandma|grandmother|papa|mama|father|mother|king|queen|wizard|sorcerer|mage|sage|mentor|teacher|professor|scholar|librarian|old)\b').hasMatch(source)) {
+        return categoryWise;
+      }
+      // 3. Animals category + specialized animal sub-categories (tiny critters, big beasts, ocean/river)
+      final animalCat = _classifyAnimalSubcategory(source);
+      if (animalCat != null) {
+        return animalCat;
+      }
+      // 4. Clockwork / robot characters
+      if (RegExp(r'\b(robot|bot|beep|beep-7|android|clockwork|mech|cyborg|gizmo)\b').hasMatch(source)) {
+        return categoryRobot;
+      }
+      // 5. Magical beings (fairies, sprites, elves, unicorns, mermaids)
+      if (RegExp(r'\b(fairy|sprite|pixie|elf|unicorn|mermaid|genie|starlight|enchanted|magic|magical)\b').hasMatch(source)) {
+        return categoryMagical;
+      }
+      // 6. Gentle / shy / sweet characters
+      if (RegExp(r'\b(shy|timid|gentle|soft|softly|sweet|kind|kindly|quiet|quietly|caring|tender|calm|delicate|meek|nervous|bashful|peaceful)\b').hasMatch(source)) {
+        return categoryGentle;
+      }
+      // 7. Playful / silly / curious characters
+      if (RegExp(r'\b(playful|silly|funny|jolly|bouncy|mischievous|cheeky|giggly|merry|witty|energetic|curious|clever|bubbly|zippy|peppy)\b').hasMatch(source)) {
+        return categoryPlayful;
+      }
+      // 8. Heroic captains / knights / astronauts / explorers
+      if (RegExp(r'\b(knight|astronaut|captain|explorer|princess|prince|guardian|lieutenant|admiral|pirate)\b').hasMatch(source)) {
+        return categoryHeroic;
+      }
+      return null;
+    }
+
+    return classifyText(traitClean) ?? classifyText(nearbyContext) ?? categoryChild;
+  }
+
+  /// Returns the locked or inferred voice category for a character within a story.
+  static String getCharacterCategory(
+    String storyTitle,
+    String characterName, {
+    String traitText = '',
+    String contextText = '',
+    String? explicitCategory,
+  }) {
+    final cleanStory = storyTitle.trim().toLowerCase();
+    final cleanChar = _resolveCanonicalCharacterKey(cleanStory, characterName);
+    final cacheKey = '$cleanStory:$cleanChar';
+    if (explicitCategory == null && _characterCategoryCache.containsKey(cacheKey)) {
+      return _characterCategoryCache[cacheKey]!;
+    }
+    final combinedContext = contextText.isNotEmpty ? contextText : storyTitle;
+    final detected = detectCharacterCategory(
+      characterName,
+      traitText: traitText,
+      contextText: combinedContext,
+      explicitCategory: explicitCategory,
+    );
+    _characterCategoryCache[cacheKey] = detected;
+    return detected;
+  }
+
+  /// Registers the story characters with explicit gender, voice category, and assigns each character
+  /// their own exclusive neural voice matching their gender and vocal archetype.
   static void registerStoryCharacters(String storyTitle, List<dynamic> characters) {
     final cleanStory = storyTitle.trim().toLowerCase();
     final narratorVoice = getNarratorVoice(storyTitle);
@@ -545,6 +1051,21 @@ class AzureTtsService {
       final cleanName = rawName.toLowerCase();
       _characterGenderCache['$cleanStory:$cleanName'] = gender;
 
+      final explicitCategory = (char['voice_category'] ?? char['category'])?.toString().trim();
+      final traitText = [
+        char['personality']?.toString() ?? '',
+        char['species']?.toString() ?? '',
+        char['role']?.toString() ?? '',
+      ].where((s) => s.trim().isNotEmpty).join(' ');
+
+      final category = detectCharacterCategory(
+        rawName,
+        traitText: traitText,
+        contextText: storyTitle,
+        explicitCategory: explicitCategory,
+      );
+      _characterCategoryCache['$cleanStory:$cleanName'] = category;
+
       // Extract tokens to build alias mappings:
       // e.g. "Marmalade the Mouse" -> "marmalade", "mouse", "marmalade mouse"
       final words = cleanName.replaceAll(RegExp(r'[^\w\s]'), '').split(RegExp(r'\s+'));
@@ -554,9 +1075,16 @@ class AzureTtsService {
         }
       }
 
-      // Book an exclusive voice for this character based on exact gender
-      final voice = getCharacterVoice(storyTitle, rawName, explicitGender: gender);
-      print('   -> Character: "$rawName" | Gender: $gender | Assigned Voice: $voice (${gender == 'female' ? 'Female Neural' : 'Male Neural'})');
+      // Book an exclusive voice for this character based on exact gender and category
+      final voice = getCharacterVoice(
+        storyTitle,
+        rawName,
+        explicitGender: gender,
+        explicitCategory: category,
+        traitText: traitText,
+        contextText: storyTitle,
+      );
+      print('   -> Character: "$rawName" | Category: $category | Gender: $gender | Assigned Voice: $voice (${gender == 'female' ? 'Female Neural' : 'Male Neural'})');
     }
     print('=================================================================\n');
   }
@@ -633,16 +1161,19 @@ class AzureTtsService {
     }
   }
 
-  /// Returns a consistent, gender-matched voice for a specific character.
+  /// Returns a consistent, gender- and category-matched voice for a specific character.
   /// EXCLUSIVE 1-TO-1 BOOKING:
   /// 1. Once Character X is assigned Voice V, Character X keeps Voice V forever in this story.
   /// 2. Voice V is BOOKED for Character X: No other character in this story can use Voice V.
   /// 3. Male characters STRICTLY receive a male neural voice; female characters STRICTLY receive a female neural voice.
+  /// 4. Voices are chosen from the character's category pool (e.g. deep voice for `angry`, child/youthful by default).
   static String getCharacterVoice(
     String storyTitle,
     String characterName, {
     String contextText = '',
     String? explicitGender,
+    String? explicitCategory,
+    String traitText = '',
   }) {
     final String cleanStory = storyTitle.trim().toLowerCase();
     final String cleanChar = _resolveCanonicalCharacterKey(cleanStory, characterName);
@@ -666,7 +1197,22 @@ class AzureTtsService {
     }
     _characterGenderCache[cacheKey] = gender;
 
-    final pool = (gender == 'female') ? _femaleVoices : _maleVoices;
+    // 2b. Determine character archetype category (angry -> deep, else child-first by default)
+    final String category = getCharacterCategory(
+      storyTitle,
+      characterName,
+      traitText: traitText,
+      contextText: contextText,
+      explicitCategory: explicitCategory,
+    );
+
+    final fallbackPool = (gender == 'female') ? _femaleVoices : _maleVoices;
+    final categoryPool = _categorizedVoices[category]?[gender] ?? fallbackPool;
+    // Build prioritized search list: category-appropriate voices first, then full gender pool
+    final List<String> pool = [
+      ...categoryPool,
+      ...fallbackPool.where((v) => !categoryPool.contains(v)),
+    ];
     final narratorVoice = getNarratorVoice(storyTitle);
 
     // 3. Collect ALL voices already booked in this story by OTHER characters or the narrator
@@ -677,7 +1223,7 @@ class AzureTtsService {
       }
     });
 
-    // 4. First priority: Find an unbooked voice in this gender pool that was NOT used
+    // 4. First priority: Find an unbooked voice in the category-first pool that was NOT used
     //    in previous stories for this parent account (_parentPreviouslyUsedVoices).
     String? exclusiveVoice;
     for (final candidate in pool) {
@@ -688,8 +1234,22 @@ class AzureTtsService {
       }
     }
 
-    // 4b. Second priority (if parent has used all 14 voices in this gender pool across many stories):
-    //     Pick the unbooked voice that was used LONGEST ago (highest index in _parentPreviouslyUsedVoices).
+    // 4b. Second priority (if parent has used those voices across many stories):
+    //     Prefer an unbooked voice from the category pool first, picking the one used LONGEST ago.
+    if (exclusiveVoice == null) {
+      int oldestIndex = -1;
+      for (final candidate in categoryPool) {
+        if (!bookedVoicesInStory.contains(candidate)) {
+          final usedIdx = _parentPreviouslyUsedVoices.indexOf(candidate);
+          if (usedIdx > oldestIndex) {
+            oldestIndex = usedIdx;
+            exclusiveVoice = candidate;
+          } else {
+            exclusiveVoice ??= candidate;
+          }
+        }
+      }
+    }
     if (exclusiveVoice == null) {
       int oldestIndex = -1;
       for (final candidate in pool) {
@@ -698,8 +1258,8 @@ class AzureTtsService {
           if (usedIdx > oldestIndex) {
             oldestIndex = usedIdx;
             exclusiveVoice = candidate;
-          } else if (exclusiveVoice == null) {
-            exclusiveVoice = candidate;
+          } else {
+            exclusiveVoice ??= candidate;
           }
         }
       }
@@ -722,6 +1282,7 @@ class AzureTtsService {
     _characterVoiceCache[cacheKey] = exclusiveVoice;
     final rawLow = characterName.trim().toLowerCase();
     _characterVoiceCache['$cleanStory:$rawLow'] = exclusiveVoice;
+    _characterCategoryCache['$cleanStory:$rawLow'] = category;
     _characterAliasMap.putIfAbsent('$cleanStory:$cleanChar', () => cleanChar);
     _characterAliasMap.putIfAbsent('$cleanStory:$rawLow', () => cleanChar);
     final words = cleanChar.replaceAll(RegExp(r'[^\w\s]'), '').split(RegExp(r'\s+'));
@@ -730,7 +1291,7 @@ class AzureTtsService {
         _characterAliasMap.putIfAbsent('$cleanStory:$w', () => cleanChar);
       }
     }
-    debugPrint('🔒 [VoiceBooking] BOOKED & LOCKED EXCLUSIVELY: "$characterName" ($cleanChar, $gender) → $exclusiveVoice');
+    debugPrint('🔒 [VoiceBooking] BOOKED & LOCKED EXCLUSIVELY: "$characterName" ($cleanChar, $gender, category=$category) → $exclusiveVoice');
 
     return exclusiveVoice;
   }
@@ -940,28 +1501,28 @@ class AzureTtsService {
     return names;
   }
 
-  /// Detects baseline story emotion for single-voice synthesis fallback
+  /// Detects baseline story emotion for single-voice synthesis fallback (child-paced clarity)
   static Map<String, String> _detectStoryEmotion(String text) {
     final lower = text.toLowerCase();
     if (lower.contains('sad') || lower.contains('cry') || lower.contains('crying') || lower.contains('tears') || lower.contains('lonely') || lower.contains('sorrow') || lower.contains('mourn')) {
-      return {'style': 'sad', 'rate': '-8%', 'pitch': '-5%'};
+      return {'style': 'sad', 'rate': '-14%', 'pitch': '-4%'};
     }
     if (lower.contains('happy') || lower.contains('joy') || lower.contains('laugh') || lower.contains('excited') || lower.contains('smile') || lower.contains('cheerful') || lower.contains('yay') || lower.contains('hurray')) {
-      return {'style': 'cheerful', 'rate': '+5%', 'pitch': '+4%'};
+      return {'style': 'cheerful', 'rate': '-8%', 'pitch': '+3%'};
     }
     if (lower.contains('scared') || lower.contains('afraid') || lower.contains('fear') || lower.contains('dark') || lower.contains('monster') || lower.contains('spooky') || lower.contains('danger') || lower.contains('creepy')) {
-      return {'style': 'terrified', 'rate': '-5%', 'pitch': '+8%'};
+      return {'style': 'terrified', 'rate': '-10%', 'pitch': '+5%'};
     }
     if (lower.contains('shouted') || lower.contains('screamed') || lower.contains('yelled') || lower.contains('run!') || lower.contains('help!')) {
-      return {'style': 'shouting', 'rate': '+10%', 'pitch': '+5%'};
+      return {'style': 'shouting', 'rate': '-6%', 'pitch': '+4%'};
     }
     if (lower.contains('whispered') || lower.contains('secret') || lower.contains('quiet') || lower.contains('hush') || lower.contains('softly')) {
-      return {'style': 'whispering', 'rate': '-10%', 'pitch': '-4%'};
+      return {'style': 'whispering', 'rate': '-14%', 'pitch': '-3%'};
     }
     if (lower.contains('hope') || lower.contains('wish') || lower.contains('dream')) {
-      return {'style': 'hopeful', 'rate': '-2%', 'pitch': '+2%'};
+      return {'style': 'hopeful', 'rate': '-10%', 'pitch': '+2%'};
     }
-    return {'style': 'narration-professional', 'rate': '+0%', 'pitch': '+0%'};
+    return {'style': 'narration-professional', 'rate': '-6%', 'pitch': '+0%'};
   }
 
   /// Builds multi-voice SSML for a story page via AgenticAudioDirectorService

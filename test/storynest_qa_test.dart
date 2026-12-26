@@ -128,13 +128,121 @@ void main() {
 
       expect(ssml, contains('<speak'));
       expect(ssml, contains("<voice name='en-US-AriaNeural'>"));
-      expect(ssml, contains("<voice name='en-US-GuyNeural'>"));
-      expect(ssml, contains("<voice name='en-US-JennyNeural'>"));
+      expect(ssml, contains("<voice name='en-US-BrandonNeural'>"));
+      expect(ssml, contains("<voice name='en-US-AnaNeural'>"));
       expect(ssml, contains("style='cheerful'"));
       expect(ssml, contains("style='whispering'"));
+      // Dialogue speed must stay calm and unhurried for children (no positive +rate%)
+      expect(RegExp(r"<prosody rate='\+\d+%'").hasMatch(ssml), isFalse);
       expect(ssml, isNot(contains('&amp;apos;')));
       expect(ssml, isNot(contains('&amp;quot;')));
       expect(ssml, contains('</speak>'));
+
+      // Verify categorized voice casting: angry/grumpy characters get deep voices,
+      // while default characters mostly receive child/youthful voices and stay slow-paced
+      AzureTtsService.clearVoiceCache();
+      AzureTtsService.selectedNarratorVoiceNotifier.value = 'en-US-AriaNeural';
+      final categorizedCast = AzureTtsService.buildAndLockVoiceCast(
+        storyTitle: 'Grumpy Wolf & Little Cub',
+        introductionPages: [
+          {
+            'page_text':
+                "'Stay off my bridge!' growled Fang angrily. "
+                "'Please share the path with us,' replied Mimi softly. "
+                "'Look, there is plenty of room for everyone!' shouted Sunny joyfully."
+          },
+        ],
+        characters: [
+          {'name': 'Fang', 'gender': 'male', 'personality': 'angry grumpy wolf', 'voice_category': 'angry'},
+          {'name': 'Mimi', 'gender': 'female', 'personality': 'curious bunny'},
+          {'name': 'Sunny', 'gender': 'female'},
+        ],
+      );
+
+      final catMap = Map<String, String>.from(categorizedCast['categories'] as Map);
+      final catVoices = Map<String, String>.from(categorizedCast['characters'] as Map);
+      expect(catMap['fang'], equals(AzureTtsService.categoryAngry));
+      expect(catMap['mimi'], equals(AzureTtsService.categoryAnimalsTiny));
+      expect(catMap['sunny'], equals(AzureTtsService.categoryChild));
+      // Deep male voice assigned to angry character; child female voices to Mimi & Sunny
+      expect(catVoices['fang'], equals('en-US-RogerNeural'));
+      expect(catVoices['mimi'], equals('en-US-AnaNeural'));
+      expect(catVoices['sunny'], equals('en-GB-MaisieNeural'));
+
+      final fangSsml = AgenticAudioDirectorService.directAndBuildSsml(
+        pageText: "'How dare you step near my cave!' growled Fang angrily. 'Hurry, let us run home!' shouted Sunny.",
+        storyTitle: 'Grumpy Wolf & Little Cub',
+      );
+      // Angry male voice carries deeper negative pitch, and all prosody rates remain child-paced (negative %)
+      expect(fangSsml, contains("style='angry'"));
+      expect(fangSsml, contains("pitch='-10%'"));
+      final rateMatches = RegExp(r"rate='([^']+)'").allMatches(fangSsml).map((m) => m.group(1)!).toList();
+      expect(rateMatches, isNotEmpty);
+      for (final r in rateMatches) {
+        final pct = int.parse(r.replaceAll('%', ''));
+        expect(pct, lessThan(0), reason: 'Expected slow child-friendly rate, got $r');
+      }
+
+      // Verify expanded Animals category (+ tiny/big/aquatic sub-categories), Magical, Heroic, Wise & Robot
+      AzureTtsService.clearVoiceCache();
+      AzureTtsService.selectedNarratorVoiceNotifier.value = 'en-US-AriaNeural';
+      final richCast = AzureTtsService.buildAndLockVoiceCast(
+        storyTitle: 'Woodland & Ocean Expedition',
+        introductionPages: [
+          {
+            'page_text':
+                "'Follow the acorns!' squeaked Sunny Squirrel happily. "
+                "'I will carry the heavy log,' rumbled Bramble Bear calmly. "
+                "'Dive beneath the waves!' splashed Marina Dolphin excitedly. "
+                "'Wait for my lantern sparkles,' floated Nova the star-sprite gently. "
+                "'Gears calibrated!' beeped BEEP-7 the robot."
+          },
+        ],
+        characters: [
+          {'name': 'Sunny Squirrel', 'gender': 'male', 'species': 'red squirrel'},
+          {'name': 'Bramble Bear', 'gender': 'male', 'species': 'brown bear'},
+          {'name': 'Marina Dolphin', 'gender': 'female', 'species': 'bottle-nose dolphin'},
+          {'name': 'Nova', 'gender': 'female', 'species': 'glowing star-sprite'},
+          {'name': 'BEEP-7', 'gender': 'male', 'species': 'clockwork robot'},
+        ],
+      );
+
+      final richCats = Map<String, String>.from(richCast['categories'] as Map);
+      final richVoices = Map<String, String>.from(richCast['characters'] as Map);
+
+      expect(richCats['sunny squirrel'], equals(AzureTtsService.categoryAnimalsTiny));
+      expect(richCats['bramble bear'], equals(AzureTtsService.categoryAnimalsBig));
+      expect(richCats['marina dolphin'], equals(AzureTtsService.categoryAnimalsAquatic));
+      expect(richCats['nova'], equals(AzureTtsService.categoryMagical));
+      expect(richCats['beep-7'], equals(AzureTtsService.categoryRobot));
+
+      expect(AzureTtsService.isAnimalCategory(richCats['sunny squirrel']!), isTrue);
+      expect(AzureTtsService.isAnimalCategory(richCats['bramble bear']!), isTrue);
+      expect(AzureTtsService.isAnimalCategory(richCats['marina dolphin']!), isTrue);
+      expect(AzureTtsService.isAnimalCategory(richCats['nova']!), isFalse);
+
+      // Tiny critters get child/youthful voice; big beasts get deep weighty voice; aquatic gets smooth melodic voice
+      expect(richVoices['sunny squirrel'], equals('en-US-BrandonNeural'));
+      expect(richVoices['bramble bear'], equals('en-US-SteffanNeural'));
+      expect(richVoices['marina dolphin'], equals('en-US-AvaNeural'));
+      expect(richVoices['nova'], equals('en-GB-MaisieNeural'));
+      expect(richVoices['beep-7'], equals('en-US-ChristopherNeural'));
+
+      // Explicit broad "animals" category without sub-species cue maps to general animals & refines when species exists
+      expect(
+        AzureTtsService.detectCharacterCategory('Koko', traitText: 'koala companion', explicitCategory: 'animals'),
+        equals(AzureTtsService.categoryAnimals),
+      );
+      expect(
+        AzureTtsService.detectCharacterCategory('Bella', traitText: 'butterfly', explicitCategory: 'animals'),
+        equals(AzureTtsService.categoryAnimalsTiny),
+      );
+
+      final richSsml = AgenticAudioDirectorService.directAndBuildSsml(
+        pageText: "'Follow the acorns!' squeaked Sunny Squirrel happily. 'I will carry the heavy log,' rumbled Bramble Bear.",
+        storyTitle: 'Woodland & Ocean Expedition',
+      );
+      expect(RegExp(r"<prosody rate='\+\d+%'").hasMatch(richSsml), isFalse);
 
       // Verify 3 characters (Luna, Ali, Gio) each receive a distinct exclusive voice that stays locked across pages
       AzureTtsService.clearVoiceCache();

@@ -1249,6 +1249,7 @@ CRITICAL INSTRUCTIONS:
    - "species": explicit physical identity (e.g., "golden lion cub", "red fox", "human girl", "tiny blue robin")
    - "visual_appearance": fixed 8-12 word visual anchor describing fur/skin, colors, size, and outfit/accessories (e.g., "small golden lion cub with a fluffy brown mane and bright amber eyes")
    - "personality": signature emotional trait and voice style
+   - "voice_category": MUST be one of "child" (default for young characters/heroes), "animals" (woodland/pet critters), "animals_tiny" (mice, bunnies, birds, squirrels, hedgehogs, insects), "animals_big" (bears, dinosaurs, whales, lions, elephants), "animals_aquatic" (otters, dolphins, octopuses, turtles, penguins), "angry" (grumpy, fierce, or villain characters), "wise" (elders, parents, owls, professors, wizards), "gentle" (shy, timid, soft characters), "playful" (silly, curious, energetic characters), "magical" (fairies, sprites, elves, unicorns), "heroic" (captains, knights, astronauts, explorers), or "robot" (robots, clockwork toys). Mostly use "child" or "animals*" unless another role clearly fits!
 2. Magical World Setting: vibrant sensory description matching the story idea.
 3. Core Moral Lesson: kindness, courage, cooperation, or empathy.
 4. Multi-Stage Plot Architecture (${lengthSpec.label} — $totalChoices total choices):
@@ -1259,8 +1260,8 @@ Output STRICT JSON matching this format:
 {
   "title": "Fairytale Title",
   "characters": [
-    {"name": "Leo", "gender": "male", "species": "golden lion cub", "visual_appearance": "small golden lion cub with a fluffy brown mane and amber eyes", "personality": "brave cub"},
-    {"name": "Bella", "gender": "female", "species": "white bunny", "visual_appearance": "fluffy white rabbit wearing a tiny sky-blue vest", "personality": "clever bunny"}
+    {"name": "Leo", "gender": "male", "species": "golden lion cub", "visual_appearance": "small golden lion cub with a fluffy brown mane and amber eyes", "personality": "brave cub", "voice_category": "child"},
+    {"name": "Bella", "gender": "female", "species": "white bunny", "visual_appearance": "fluffy white rabbit wearing a tiny sky-blue vest", "personality": "clever bunny", "voice_category": "child"}
   ],
   "setting": "Enchanted glowing forest",
   "moral": "Teamwork makes any journey easier.",
